@@ -1,74 +1,48 @@
+
+
 "use client";
-
-import {FormEvent } from 'react';
-import { useRouter } from 'next/router';
-
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { BarChart3, Loader2 } from "lucide-react";
+import { signIn } from "next-auth/react"; 
+import { FormEvent, useState } from 'react';
+// FIX 1: Import from next/navigation, not next/router
+import { useRouter } from 'next/navigation'; 
+import { BarChart3 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-// IMPORTANT: Import startTransition directly from react
-import { useActionState, startTransition } from "react"; 
-import { loginAction } from "@/app/actions/auth";
 import Link from "next/link";
 
-const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-});
-
-type LoginFormData = z.infer<typeof loginSchema>;
-
 export default function LoginPage() {
-
-  const router = useRouter()
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
  
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
- 
-    const formData = new FormData(event.currentTarget)
-    const email = formData.get('email')
-    const password = formData.get('password')
- 
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    })
- 
-    if (response.ok) {
-      router.push('/dashboard')
-    } else {
-      // Handle errors
-    }
+  event.preventDefault();
+  setError(null);
+  setLoading(true);
+
+  const formData = new FormData(event.currentTarget);
+  const email = formData.get('email');
+  const password = formData.get('password');
+
+  // 2. Use NextAuth's signIn instead of fetch
+  const result = await signIn("credentials", {
+    email: email,
+    password: password,
+    redirect: false, // Prevents page reload so we can handle errors manually
+  });
+console.log("NextAuth Result:", result);
+  if (result?.error) {
+    // 3. Handle errors (NextAuth returns error if authorize() returns null)
+    setError("Invalid email or password");
+    setLoading(false);
+  } else {
+    // 4. Success! Redirect to dashboard
+    router.push('/dashboard');
+    router.refresh(); 
   }
-
-  // const [state, formAction, isPending] = useActionState(loginAction, null);
-
-  // const {
-  //   register,
-  //   handleSubmit,
-  //   formState: { errors },
-  // } = useForm<LoginFormData>({
-  //   resolver: zodResolver(loginSchema),
-  // });
-
-  // const onSubmit = (data: LoginFormData) => {
-  //   // 1. Manually create FormData because we are using react-hook-form
-  //   const formData = new FormData();
-  //   formData.append("email", data.email);
-  //   formData.append("password", data.password);
-
-  //   // 2. Wrap the formAction in startTransition to prevent the 
-  //   // "called outside of transition" error and fix the network issue
-  //   startTransition(() => {
-  //     formAction(formData);
-  //   });
-  // };
+}
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black p-4">
@@ -84,19 +58,17 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent className="space-y-6">
           
-          {/* Note: No 'action' prop on the form, we handle it in onSubmit */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input 
-              id="email"
-                type ="email"
+                id="email"
+                name="email" // FIX 3: Added name attribute so FormData can find it
+                type="email"
+                required
                 className="bg-gray-800 border-gray-700 text-white focus:ring-green-400" 
                 placeholder="name@example.com" 
               />
-              {/* {errors.email && (
-                <p className="text-xs text-red-500">{errors.email.message}</p>
-              )} */}
             </div>
 
             <div className="space-y-2">
@@ -106,34 +78,25 @@ export default function LoginPage() {
               </div>
               <Input 
                 id="password" 
+                name="password" // FIX 3: Added name attribute
                 type="password" 
-                // {...register("password")} 
+                required
                 className="bg-gray-800 border-gray-700 text-white focus:ring-green-400" 
               />
-              {/* {errors.password && (
-                <p className="text-xs text-red-500">{errors.password.message}</p>
-              )} */}
             </div>
 
-            {/* {state?.error && (
+            {error && (
               <div className="text-sm p-3 bg-red-500/10 text-red-500 rounded border border-red-500/20 text-center">
-                {state.error}
+                {error}
               </div>
-            )} */}
+            )}
 
             <Button 
               type="submit" 
-              // disabled={isPending} 
+              disabled={loading}
               className="w-full bg-green-500 hover:bg-green-600 text-black font-bold"
             >
-              {/* {isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Authenticating...
-                </>
-              ) : (
-                "Sign In"
-              )} */}
+              {loading ? "Authenticating..." : "Sign In"}
             </Button>
           </form>
 
@@ -148,3 +111,4 @@ export default function LoginPage() {
     </div>
   );
 }
+
